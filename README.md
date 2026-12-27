@@ -1,1 +1,144 @@
-# DXTool
+# DXTool — dxdiag
+
+`dxdiag` es un diagnóstico local de sistema escrito en Rust para **Linux y Windows**.
+Recopila inventario y señales básicas de salud sin crates Rust externos, genera
+informes legibles o JSON y permite seleccionar las secciones que se necesitan.
+
+> El proyecto parte de un repositorio inicialmente vacío. Esta versión define un MVP
+> de diagnóstico local; no es un auditor de seguridad, una herramienta de remediación
+> ni una prueba de conectividad a Internet.
+
+## Inicio rápido
+
+Requisitos de compilación: Rust/Cargo 1.70 o posterior.
+
+```bash
+cargo build --release
+cargo test
+cargo run -- --format text
+cargo run -- --format json --output diagnostics.json
+```
+
+En Windows, el ejecutable generado será `target\release\dxdiag.exe`. En Linux será
+`target/release/dxdiag`.
+
+### Ejemplos
+
+```bash
+# Solo sistema, hardware y almacenamiento
+dxdiag --checks system,hardware,storage
+
+# JSON para automatización
+dxdiag --format json --output report.json
+
+# Fallar si algún check es warn o fail
+dxdiag --strict
+
+# Configuración por archivo y sustitución por CLI
+dxdiag --config dxdiag.conf --format json
+
+# Listar las secciones disponibles
+dxdiag --list-sections
+```
+
+## Secciones y elementos recolectados
+
+| Sección | Elementos | Fuente Linux | Fuente Windows |
+|---|---|---|---|
+| `system` | SO, nombre, versión, kernel, arquitectura, hostname, usuario, uptime, CPUs | `/etc/os-release`, `/proc`, `uname`, `id` | CIM `Win32_OperatingSystem` y variables de entorno |
+| `hardware` | Modelo de CPU, memoria total/disponible/libre | `/proc/cpuinfo`, `/proc/meminfo` | CIM `Win32_Processor`, `Win32_OperatingSystem` |
+| `storage` | Discos, sistema de archivos, tipo, tamaño, espacio libre y punto de montaje | `df -T -P -k`, alternativa `df -P -k` | CIM `Win32_LogicalDisk` (DriveType 3) |
+| `network` | Interfaces, direcciones IPv4/IPv6 y MAC cuando está disponible | `ip -o addr/link`, alternativa `hostname -I` | CIM `Win32_NetworkAdapterConfiguration` |
+| `processes` | Total de procesos y muestra limitada de PID/nombre | Directorios numéricos de `/proc` y `comm` | `Get-Process` |
+| `environment` | Solo variables de una lista blanca | Variables del proceso | Variables del proceso |
+
+Los informes limitan la salida a **32 discos**, **64 direcciones de red** y **50
+procesos**. Los contadores conservan el total observado y marcan el truncamiento.
+
+## Configuración
+
+El orden de precedencia es:
+
+1. Argumentos de línea de comandos.
+2. Archivo indicado por `--config` (o `DXDIAG_CONFIG`).
+3. Variables `DXDIAG_*`.
+4. Valores predeterminados.
+
+Archivo de ejemplo (`dxdiag.conf`):
+
+```ini
+[diagnostic]
+format = json
+checks = system,hardware,storage,network
+output = diagnostics.json
+strict = false
+verbose = false
+```
+
+También se admiten claves sueltas, sin la sección `[diagnostic]`. Las claves
+válidas son `format`, `checks`, `output`, `strict` y `verbose`.
+
+| Opción CLI | Variable de entorno | Predeterminado |
+|---|---|---|
+| `--format text\|json` | `DXDIAG_FORMAT` | `text` |
+| `--checks lista\|all` | `DXDIAG_CHECKS` | `all` |
+| `--output ruta` | `DXDIAG_OUTPUT` | stdout |
+| `--config ruta` | `DXDIAG_CONFIG` | ninguno |
+| `--strict` / `--no-strict` | `DXDIAG_STRICT` | `false` |
+| `--verbose` | `DXDIAG_VERBOSE` | `false` |
+
+`--output -` fuerza la salida por stdout. Los errores de uso, configuración o
+escritura devuelven código **2**. Con `--strict`, cualquier check `warn` o `fail`
+devuelve **1**; sin `--strict`, la generación completa del informe devuelve **0**
+aunque contenga problemas, para no romper procesos que solo quieren archivar datos.
+
+## Checks incluidos
+
+- `system.identified`: identifica si se obtuvo el nombre del SO.
+- `hardware.memory`: `warn` si la memoria disponible es menor que el 10 % del total.
+- `storage.space`: evalúa solo discos `fixed`; `fail` por debajo del 1 % libre,
+  `warn` por debajo del 10 % o con menos de 1 GiB libre.
+- `network.local_interfaces`: comprueba direcciones locales no loopback; no hace
+  solicitudes salientes.
+- `processes.enumerated`: comprueba que se pudo enumerar procesos.
+- `environment.allowlist`: indica si se recibió alguna variable permitida.
+- `collector.*`: un error de recolector se marca como `fail` sin descartar el resto
+  de las secciones.
+
+## Requisitos por plataforma
+
+### Linux
+
+- `/proc` montado y permisos de lectura suficientes.
+- `uname`, `df` e `id` para los recolectores correspondientes.
+- `iproute2` (`ip`) para la información completa de red; `hostname -I` es la alternativa.
+- `/etc/os-release` se usa cuando está disponible; `uname` es la alternativa del SO.
+
+### Windows
+
+- Windows PowerShell 5.1+ o PowerShell 7+ con `Get-CimInstance` (CIM/PowerShell 3+).
+- Permisos CIM/WMI suficientes; algunos equipos pueden requerir administrador para
+  ciertos datos, aunque el recolector no solicita elevar privilegios.
+- No se ejecutan scripts desde disco: el comando usa `-NoProfile -NonInteractive`.
+
+## Privacidad y seguridad
+
+El programa solo lee información local y no envía datos a servicios externos. Aun
+así, hostname, usuario, IP, MAC, rutas y nombres de procesos pueden ser sensibles.
+Las variables de entorno se limitan a una lista blanca para no volcar tokens,
+contraseñas o secretos. Protege los informes generados y no los publiques sin
+revisarlos.
+
+## Documentación detallada
+
+- [Análisis comparativo Windows vs. Linux](docs/ANALISIS_WINDOWS_LINUX.md): alcance,
+  funciones, elementos, diferencias, límites y recomendaciones.
+- [Esquema del informe](docs/ESQUEMA_INFORME.md): campos JSON, estados y semántica.
+- [Configuración y ejemplos](docs/CONFIGURACION.md): precedencia, errores y ejemplos.
+
+## Validación
+
+La suite unitaria cubre analizadores de Linux y Windows, configuración, serialización JSON,
+umbrales de checks y límites de salida. La ejecución integral se verificó en Linux;
+el camino de PowerShell/CIM debe validarse además en un equipo Windows antes de usarlo
+en producción.

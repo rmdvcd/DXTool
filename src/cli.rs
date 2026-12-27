@@ -1,0 +1,491 @@
+use std::env;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum OutputFormat {
+    Text,
+    Json,
+}
+
+impl OutputFormat {
+    pub fn parse(value: &str) -> Result<Self, String> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "text" | "txt" => Ok(Self::Text),
+            "json" => Ok(Self::Json),
+            _ => Err(format!(
+                "invalid format '{value}'; expected 'text' or 'json'"
+            )),
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Text => "text",
+            Self::Json => "json",
+        }
+    }
+}
+
+/// Sections that can be collected independently.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Selection {
+    pub system: bool,
+    pub hardware: bool,
+    pub storage: bool,
+    pub network: bool,
+    pub processes: bool,
+    pub environment: bool,
+}
+
+impl Selection {
+    pub const NAMES: [&'static str; 6] = [
+        "system",
+        "hardware",
+        "storage",
+        "network",
+        "processes",
+        "environment",
+    ];
+
+    pub fn all() -> Self {
+        Self {
+            system: true,
+            hardware: true,
+            storage: true,
+            network: true,
+            processes: true,
+            environment: true,
+        }
+    }
+
+    pub fn none() -> Self {
+        Self {
+            system: false,
+            hardware: false,
+            storage: false,
+            network: false,
+            processes: false,
+            environment: false,
+        }
+    }
+
+    pub fn parse(value: &str) -> Result<Self, String> {
+        let mut selection = Self::none();
+        let mut all = false;
+        let mut found = false;
+        for item in value.split(',') {
+            let item = item.trim().to_ascii_lowercase();
+            if item.is_empty() {
+                return Err("checks list contains an empty item".to_string());
+            }
+            found = true;
+            match item.as_str() {
+                "all" => all = true,
+                "system" => selection.system = true,
+                "hardware" => selection.hardware = true,
+                "storage" | "disk" => selection.storage = true,
+                "network" => selection.network = true,
+                "processes" | "process" => selection.processes = true,
+                "environment" | "env" => selection.environment = true,
+                _ => {
+                    return Err(format!(
+                        "unknown section '{item}'; expected one of: {}",
+                        Self::NAMES.join(", ")
+                    ))
+                }
+            }
+        }
+        if !found {
+            return Err("checks list cannot be empty".to_string());
+        }
+        if all {
+            Ok(Self::all())
+        } else {
+            Ok(selection)
+        }
+    }
+
+    pub fn selected(&self, name: &str) -> bool {
+        match name {
+            "system" => self.system,
+            "hardware" => self.hardware,
+            "storage" => self.storage,
+            "network" => self.network,
+            "processes" => self.processes,
+            "environment" => self.environment,
+            _ => false,
+        }
+    }
+
+    pub fn names(&self) -> Vec<&'static str> {
+        Self::NAMES
+            .iter()
+            .copied()
+            .filter(|name| self.selected(name))
+            .collect()
+    }
+}
+
+impl Default for Selection {
+    fn default() -> Self {
+        Self::all()
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Options {
+    pub format: OutputFormat,
+    pub selection: Selection,
+    pub output: Option<PathBuf>,
+    pub strict: bool,
+    pub verbose: bool,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            format: OutputFormat::Text,
+            selection: Selection::all(),
+            output: None,
+            strict: false,
+            verbose: false,
+        }
+    }
+}
+
+impl Options {
+    fn from_env() -> Result<Self, String> {
+        let mut options = Self::default();
+        if let Some(value) = env::var_os("DXDIAG_FORMAT") {
+            options.format = OutputFormat::parse(&value.to_string_lossy())?;
+        }
+        if let Some(value) = env::var_os("DXDIAG_CHECKS") {
+            options.selection = Selection::parse(&value.to_string_lossy())?;
+        }
+        if let Some(value) = env::var_os("DXDIAG_OUTPUT") {
+            let value = value.to_string_lossy();
+            if value.is_empty() {
+                return Err("DXDIAG_OUTPUT cannot be empty".to_string());
+            }
+            options.output = Some(PathBuf::from(value.as_ref()));
+        }
+        if let Some(value) = env::var_os("DXDIAG_STRICT") {
+            options.strict = parse_bool(&value.to_string_lossy(), "DXDIAG_STRICT")?;
+        }
+        if let Some(value) = env::var_os("DXDIAG_VERBOSE") {
+            options.verbose = parse_bool(&value.to_string_lossy(), "DXDIAG_VERBOSE")?;
+        }
+        Ok(options)
+    }
+
+    /// Apply the deliberately small, dependency-free configuration format.
+    /// Supported keys are format, checks, output, strict and verbose.
+    fn apply_config(&mut self, path: &Path) -> Result<(), String> {
+        let content = fs::read_to_string(path).map_err(|error| {
+            format!("cannot read config '{}': {error}", path.display())
+        })?;
+        let mut current_section = String::new();
+
+        for (index, raw_line) in content.lines().enumerate() {
+            let line_number = index + 1;
+            let line = raw_line.trim();
+            if line.is_empty() || line.starts_with('#') || line.starts_with(';') {
+                continue;
+            }
+            if line.starts_with('[') && line.ends_with(']') {
+                current_section = line[1..line.len() - 1].trim().to_ascii_lowercase();
+                if !current_section.is_empty() && current_section != "diagnostic" {
+                    return Err(format!(
+                        "{}:{line_number}: unknown section '[{}]'; only [diagnostic] is supported",
+                        path.display(),
+                        current_section
+                    ));
+                }
+                continue;
+            }
+            if !current_section.is_empty() && current_section != "diagnostic" {
+                return Err(format!(
+                    "{}:{line_number}: key is outside [diagnostic]",
+                    path.display()
+                ));
+            }
+            let (key, value) = line.split_once('=').ok_or_else(|| {
+                format!(
+                    "{}:{line_number}: expected key = value",
+                    path.display()
+                )
+            })?;
+            let key = key.trim().to_ascii_lowercase();
+            let value = unquote(value.trim());
+            let result = match key.as_str() {
+                "format" => OutputFormat::parse(value).map(|format| self.format = format),
+                "checks" => Selection::parse(value).map(|selection| self.selection = selection),
+                "output" => {
+                    if value.is_empty() {
+                        Err("output cannot be empty".to_string())
+                    } else {
+                        self.output = Some(PathBuf::from(value));
+                        Ok(())
+                    }
+                }
+                "strict" => parse_bool(value, "strict").map(|strict| self.strict = strict),
+                "verbose" => parse_bool(value, "verbose").map(|verbose| self.verbose = verbose),
+                _ => Err(format!("unknown configuration key '{key}'")),
+            };
+            result.map_err(|error| format!("{}:{line_number}: {error}", path.display()))?;
+        }
+        Ok(())
+    }
+}
+
+#[derive(Clone, Debug)]
+pub enum Action {
+    Run(Options),
+    Help,
+    Version,
+    ListSections,
+}
+
+pub const HELP: &str = r#"dxdiag - diagnóstico de sistema para Windows y Linux
+
+Uso:
+  dxdiag [OPCIONES]
+
+Opciones:
+  -f, --format <text|json>  Formato del informe (predeterminado: text)
+  -c, --checks <lista>      Secciones: system,hardware,storage,network,processes,environment
+                            o all (predeterminado: all)
+  -o, --output <ruta>       Escribe el informe en un archivo; '-' usa stdout
+      --config <ruta>       Archivo de configuración (formato key = value)
+      --strict              Devuelve 1 si hay checks warn o fail
+      --no-strict           Desactiva --strict
+  -v, --verbose             Muestra el progreso del recolector en stderr
+      --list-sections       Enumera las secciones disponibles
+  -h, --help                Muestra esta ayuda
+      --version             Muestra la versión
+
+Configuración:
+  El archivo puede usar claves sueltas o una sección [diagnostic]:
+    format = json
+    checks = system,hardware,storage
+    output = diagnostics.json
+    strict = true
+    verbose = false
+
+Precedencia: CLI > archivo --config > variables DXDIAG_* > valores predeterminados.
+Variables de entorno: DXDIAG_FORMAT, DXDIAG_CHECKS, DXDIAG_OUTPUT,
+                      DXDIAG_STRICT, DXDIAG_VERBOSE y DXDIAG_CONFIG.
+
+Códigos de salida: 0 = informe generado; 1 = problema en modo strict;
+                   2 = error de uso, configuración o escritura.
+"#;
+
+pub fn parse_args(args: &[String]) -> Result<Action, String> {
+    if args.iter().any(|argument| argument == "--help" || argument == "-h") {
+        return Ok(Action::Help);
+    }
+    if args.iter().any(|argument| argument == "--version") {
+        return Ok(Action::Version);
+    }
+
+    let mut options = Options::from_env()?;
+    if let Some(config) = find_config(args)? {
+        options.apply_config(&config)?;
+    }
+
+    let mut index = 0;
+    while index < args.len() {
+        let argument = args[index].as_str();
+        match argument {
+            "--config" => {
+                let _ = required_value(args, index, argument)?;
+                index += 2;
+            }
+            "--format" | "-f" => {
+                let value = required_value(args, index, argument)?;
+                options.format = OutputFormat::parse(value)?;
+                index += 2;
+            }
+            "--checks" | "-c" => {
+                let value = required_value(args, index, argument)?;
+                options.selection = Selection::parse(value)?;
+                index += 2;
+            }
+            "--output" | "-o" => {
+                let value = required_value(args, index, argument)?;
+                options.output = Some(PathBuf::from(value));
+                index += 2;
+            }
+            "--strict" => {
+                options.strict = true;
+                index += 1;
+            }
+            "--no-strict" => {
+                options.strict = false;
+                index += 1;
+            }
+            "--verbose" | "-v" => {
+                options.verbose = true;
+                index += 1;
+            }
+            "--list-sections" | "--list-checks" => return Ok(Action::ListSections),
+            _ if argument.starts_with("--config=") => {
+                index += 1;
+            }
+            _ if argument.starts_with("--format=") => {
+                options.format = OutputFormat::parse(&argument["--format=".len()..])?;
+                index += 1;
+            }
+            _ if argument.starts_with("--checks=") => {
+                options.selection = Selection::parse(&argument["--checks=".len()..])?;
+                index += 1;
+            }
+            _ if argument.starts_with("--output=") => {
+                let value = &argument["--output=".len()..];
+                if value.is_empty() {
+                    return Err("--output requires a path".to_string());
+                }
+                options.output = Some(PathBuf::from(value));
+                index += 1;
+            }
+            _ if argument.starts_with('-') => {
+                return Err(format!("unknown option '{argument}'"));
+            }
+            _ => return Err(format!("unexpected argument '{argument}'")),
+        }
+    }
+    Ok(Action::Run(options))
+}
+
+fn find_config(args: &[String]) -> Result<Option<PathBuf>, String> {
+    let mut config = env::var_os("DXDIAG_CONFIG").map(PathBuf::from);
+    let mut index = 0;
+    while index < args.len() {
+        let argument = args[index].as_str();
+        if argument == "--config" {
+            let value = required_value(args, index, argument)?;
+            config = Some(PathBuf::from(value));
+            index += 2;
+        } else if let Some(value) = argument.strip_prefix("--config=") {
+            if value.is_empty() {
+                return Err("--config requires a path".to_string());
+            }
+            config = Some(PathBuf::from(value));
+            index += 1;
+        } else {
+            index += 1;
+        }
+    }
+    Ok(config)
+}
+
+fn required_value<'a>(args: &'a [String], index: usize, option: &str) -> Result<&'a str, String> {
+    args.get(index + 1)
+        .map(String::as_str)
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| format!("{option} requires a value"))
+}
+
+fn parse_bool(value: &str, name: &str) -> Result<bool, String> {
+    match value.trim().to_ascii_lowercase().as_str() {
+        "1" | "true" | "yes" | "on" => Ok(true),
+        "0" | "false" | "no" | "off" => Ok(false),
+        _ => Err(format!(
+            "invalid boolean '{value}' for {name}; expected true or false"
+        )),
+    }
+}
+
+fn unquote(value: &str) -> &str {
+    if value.len() >= 2
+        && ((value.starts_with('"') && value.ends_with('"'))
+            || (value.starts_with('\'') && value.ends_with('\'')))
+    {
+        &value[1..value.len() - 1]
+    } else {
+        value
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn args(values: &[&str]) -> Vec<String> {
+        values.iter().map(|value| value.to_string()).collect()
+    }
+
+    #[test]
+    fn selection_accepts_aliases_and_rejects_unknown_names() {
+        let selection = Selection::parse("system, disk,env").unwrap();
+        assert!(selection.system);
+        assert!(selection.storage);
+        assert!(selection.environment);
+        assert!(!selection.network);
+        assert!(Selection::parse("unknown").is_err());
+        assert!(Selection::parse("all,unknown").is_err());
+        assert!(Selection::parse("").is_err());
+    }
+
+    #[test]
+    fn cli_options_override_defaults() {
+        let action = parse_args(&args(&[
+            "--format=json",
+            "--checks",
+            "system,network",
+            "--strict",
+        ]))
+        .unwrap();
+        match action {
+            Action::Run(options) => {
+                assert_eq!(options.format, OutputFormat::Json);
+                assert!(options.selection.system);
+                assert!(options.selection.network);
+                assert!(!options.selection.hardware);
+                assert!(options.strict);
+            }
+            _ => panic!("expected run action"),
+        }
+    }
+
+    #[test]
+    fn config_file_is_applied_before_cli() {
+        let unique = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let path = env::temp_dir().join(format!("dxdiag-config-{unique}.conf"));
+        fs::write(
+            &path,
+            "[diagnostic]\nformat = text\nchecks = hardware\nstrict = true\n",
+        )
+        .unwrap();
+        let action = parse_args(&args(&[
+            "--config",
+            path.to_str().unwrap(),
+            "--format",
+            "json",
+            "--checks",
+            "system",
+        ]))
+        .unwrap();
+        let _ = fs::remove_file(path);
+        match action {
+            Action::Run(options) => {
+                assert_eq!(options.format, OutputFormat::Json);
+                assert!(options.selection.system);
+                assert!(!options.selection.hardware);
+                assert!(options.strict);
+            }
+            _ => panic!("expected run action"),
+        }
+    }
+
+    #[test]
+    fn missing_option_value_is_an_error() {
+        assert!(parse_args(&args(&["--format"])).is_err());
+        assert!(parse_args(&args(&["--unknown"])).is_err());
+    }
+}
