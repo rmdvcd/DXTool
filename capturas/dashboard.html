@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DXTool · Diagnóstico del sistema</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <p class="eyebrow">DXTool</p>
+      <h1>Diagnóstico del sistema</h1>
+      <p class="subtitle">Inventario local, salud y planes de mantenimiento.</p>
+    </div>
+    <div class="actions">
+      <span id="connection-status" class="badge neutral">Conectando</span>
+      <button id="refresh-button" type="button" class="secondary">Actualizar</button>
+      <a class="button secondary" href="/api/report?checks=all" target="_blank" rel="noopener">JSON</a>
+    </div>
+  </header>
+
+  <nav class="tabs" aria-label="Secciones">
+    <button type="button" class="tab active" data-view="dashboard">Panel</button>
+    <button type="button" class="tab" data-view="storage">Análisis de disco</button>
+    <button type="button" class="tab" data-view="processes">Procesos</button>
+    <button type="button" class="tab" data-view="modules">Módulos</button>
+    <button type="button" class="tab" data-view="jobs">Planes de riesgo</button>
+  </nav>
+
+  <main>
+    <section id="view-dashboard" class="view">
+      <div class="grid two-columns">
+        <article class="card">
+          <div class="card-heading">
+            <h2>Sistema</h2>
+            <span class="badge neutral">read-only</span>
+          </div>
+          <dl id="system-fields" class="field-list"><dt>Estado</dt><dd>Cargando información…</dd></dl>
+        </article>
+        <article class="card">
+          <div class="card-heading">
+            <h2>Hardware</h2>
+            <span class="badge neutral">inventario</span>
+          </div>
+          <dl id="hardware-fields" class="field-list"><dt>Estado</dt><dd>Cargando información…</dd></dl>
+        </article>
+      </div>
+      <article class="card">
+        <div class="card-heading">
+          <h2>Discos</h2>
+          <span class="badge neutral">inventario</span>
+        </div>
+        <dl id="disk-fields" class="field-list"><dt>Estado</dt><dd>Cargando información…</dd></dl>
+      </article>
+      <article class="card">
+        <div class="card-heading">
+          <h2>Comprobaciones</h2>
+          <span id="check-summary" class="badge neutral">—</span>
+        </div>
+        <ul id="check-list" class="check-list"><li>Cargando comprobaciones…</li></ul>
+      </article>
+      <article id="errors-card" class="card warning" hidden>
+        <h2>Errores de colecta</h2>
+        <ul id="error-list"></ul>
+      </article>
+    </section>
+
+    <section id="view-storage" class="view" hidden>
+      <article class="card">
+        <h2>Analizar uso de espacio</h2>
+        <p class="muted">Recorre una ruta sin seguir enlaces simbólicos ni modificar archivos.</p>
+        <form id="storage-form" class="form-grid">
+          <label>Ruta
+            <input id="storage-path" name="path" value="." required>
+          </label>
+          <label>Entradas máx.
+            <input id="storage-limit" name="max_entries" type="number" min="1" max="20000" value="5000" required>
+          </label>
+          <button type="submit" class="primary">Analizar</button>
+        </form>
+        <div id="storage-summary" class="summary" aria-live="polite"></div>
+        <ul id="usage-tree" class="tree"></ul>
+      </article>
+    </section>
+
+    <section id="view-processes" class="view" hidden>
+      <article class="card">
+        <div class="card-heading">
+          <h2>Procesos</h2>
+          <span id="process-summary" class="badge neutral">—</span>
+        </div>
+        <p class="muted">La lista es de solo lectura. Detener procesos requiere un adaptador controlado.</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>PID</th><th>Nombre</th></tr></thead>
+            <tbody id="process-rows"><tr><td colspan="2">Cargando procesos…</td></tr></tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+
+    <section id="view-modules" class="view" hidden>
+      <article class="card">
+        <h2>Módulos de capacidad</h2>
+        <p class="muted">Los módulos planificados no ejecutan cambios en el sistema.</p>
+        <div id="module-grid" class="module-grid"><p>Cargando módulos…</p></div>
+      </article>
+    </section>
+
+    <section id="view-jobs" class="view" hidden>
+      <article class="card">
+        <h2>Generar un plan de trabajo</h2>
+        <p class="muted">Un plan no ejecuta la operación. Las acciones destructivas requieren adaptadores y protecciones adicionales.</p>
+        <form id="job-form" class="form-grid">
+          <label>Módulo
+            <select id="job-module" required></select>
+          </label>
+          <label>Operación
+            <input id="job-operation" value="scan" required>
+          </label>
+          <label>Destino o ruta
+            <input id="job-target" value="." required>
+          </label>
+          <button type="submit" class="primary">Generar plan</button>
+        </form>
+        <pre id="job-output" class="code-output" aria-live="polite">Selecciona un módulo y genera un plan.</pre>
+      </article>
+    </section>
+  </main>
+
+  <footer>
+    <span>DXTool · Uso local</span>
+    <span id="toast" role="status" aria-live="polite"></span>
+  </footer>
+  <noscript>Esta interfaz necesita JavaScript para consultar la API local.</noscript>
+</body>
+</html>

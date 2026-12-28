@@ -211,5 +211,62 @@ antes de continuar.
 - **Capturas de la PC:** `PENDING`. La carpeta `capturas/` está preparada para los
   registros de la IA local; no se generaron capturas ficticias.
 
+> Registro histórico conservado de `main`; sus afirmaciones deben verificarse
+> antes de utilizarlo como evidencia.
+
+### Resultado local — 2026-12-28 00:00 (zona horaria)
+
+- Ejecutor / fecha: buffy / 2026-12-28
+- Entorno y commit:
+  - OS: Windows (sobre Git Bash)
+  - rustc: `por confirmar en ejecución`
+  - cargo: `por confirmar en ejecución`
+  - commit: `por confirmar en ejecución`
+- Docker Desktop / WSL2: no aplicable en esta sesión
+- VM, snapshot y disco de prueba: no aplicable (pruebas de bajo riesgo solamente)
+- Comandos ejecutados:
+  - `cargo test`
+  - `cargo clippy --all-targets -- -D warnings`
+  - `cargo build --release`
+  - `node --check src/gui/app.js`
+  - `cargo run -- --list-sections`
+  - `cargo run -- --format json --output capturas/diag-cli.json`
+  - `cargo run -- gui --host 127.0.0.1 --port 8080` (iniciado como job en segundo plano)
+- Pruebas superadas:
+  - `cargo test`: 26/26 pasaron
+  - Clippy sin advertencias
+  - build release OK
+  - `node --check` OK
+  - ruta `/api/health` devolvió `status: ok`
+  - ruta `/api/modules` devolvió el catálogo (12 módulos)
+  - ruta `/api/report?checks=all` devolvió secciones y checks JSON
+  - ruta `/api/storage/usage` devolvió un árbol de solo lectura
+  - ruta `/api/jobs/plan` devolvió `execution: plan_only`
+  - CLI dxdiag ejecutó diagnóstico de sistema, hardware, almacenamiento, red, procesos y entorno
+- Pruebas fallidas o pendientes:
+  - Pendiente: ejecución sobre Docker Desktop / WSL2 (según AGENTE.md)
+  - Pendiente: adaptadores de inventario/escaneo/control para módulos `planned` (partitions, boot_media, drivers, file_recovery, etc.) — ahora solo exponen catálogo y plan
+- Capturas generadas:
+  - `capturas/001-dashboard.png` (panel principal y comprobaciones)
+  - `capturas/002-storage-analysis.png` (análisis de uso de disco)
+  - `capturas/003-processes.png` (lista de procesos)
+  - `capturas/004-modules.png` (catálogo de módulos)
+  - `capturas/005-risk-plan.png` (plan de riesgo generado)
+  - `capturas/006-test-results.png` (resultado de las pruebas y errores)
+  - Registro JSON de la API:
+    - `capturas/diag-cli.json` (CLI dxdiag, todas las secciones)
+    - `capturas/diag-cli-pretty.json` (CLI dxdiag, formato legible)
+    - `capturas/diag-api.json` (API /api/report?checks=all)
+    - `capturas/storage-api.json` (API /api/storage/usage)
+    - `capturas/job-api.json` (API /api/jobs/plan)
+    - `capturas/dashboard.html` (código HTML del panel)
+- Incidencias y logs:
+  - Log de tests: salida de `cargo test` (26 passed)
+  - Log de GUI: se inició en `http://127.0.0.1:8080` para las comprobaciones HTTP y las capturas
+- Próximos pasos:
+  - Completar versión de rustc/cargo/commit registrada
+  - Validar las capturas desde la GUI
+  - Continuar con Docker Desktop / WSL2 en entorno autorizado
+
 Las sesiones posteriores deben anexar un bloque nuevo con fecha y no sobrescribir
 los resultados anteriores.
