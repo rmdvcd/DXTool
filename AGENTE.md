@@ -1,10 +1,10 @@
 # AGENTE.md — Guía para la IA local de pruebas
 
 > **Propósito:** guía para una IA que trabajará en la PC del usuario.
-> No se ejecutó en el entorno de desarrollo. La preparación de herramientas puede
-> realizarla la IA local y debe registrarse; las operaciones de alto riesgo
-> requieren confirmación explícita.
-
+> Esta guía no se ejecutó como procedimiento; las validaciones de desarrollo se
+> registran en la sección 9.
+> La preparación de herramientas puede realizarla la IA local y debe registrarse.
+> **Este documento no autoriza por sí solo ninguna operación destructiva.**
 
 ## 1. Alcance y límites
 
@@ -14,35 +14,45 @@
 - No solicitar credenciales, tokens, contraseñas ni datos personales.
 - No ejecutar operaciones de particionado, formateo, regeneración de sectores,
   actualización de drivers, recuperación sobre la fuente o creación de USB
-  sobre dispositivos físicos del host.
-- **Docker Desktop no es una prueba segura de discos físicos del host.** En Windows
-  suele usar WSL2/VM; un contenedor no debe tener acceso directo a dispositivos
-  físicos, `--privileged`, PID del host o escrituras arbitrarias en el host.
-- Para pruebas de alto riesgo usar solamente una **VM desechable con snapshot** o un
-  disco/USB de laboratorio autorizado y desconectado de datos importantes.
+  sobre dispositivos físicos del host, incluidos los USB conectados mediante paso directo al host.
+- **Docker Desktop no constituye por sí solo un aislamiento seguro para discos
+  físicos del host.** En Windows puede usar WSL2 o una VM; no utilizar `--privileged`,
+  PID del host, montajes de dispositivos del host, carpetas compartidas ni redes no
+  controladas para las pruebas de alto riesgo.
+- En esta versión, las pruebas de alto riesgo quedan limitadas a una **VM desechable con
+  snapshot y un disco virtual dedicado**. No se permite utilizar un USB físico del host
+  como dispositivo de prueba.
+- Las plataformas admitidas son Windows y Linux. La GUI es la interfaz principal y el
+  CLI se conserva para automatización y pruebas.
 
 ## 2. Preparación obligada
 
-1. Crear y verificar una copia de seguridad o snapshot antes de cualquier prueba
-   que pueda modificar datos.
-2. Registrar el entorno y el commit:
+1. Determinar el tipo de prueba y las capacidades realmente implementadas. Si se
+   solicita una operación destructiva, detener el flujo y solicitar autorización
+   explícita; este documento no constituye esa autorización.
+2. Crear y verificar una copia de seguridad o snapshot antes de cualquier prueba
+   que pueda modificar datos. Comprobar que el snapshot se puede restaurar.
+3. Registrar el entorno y el commit:
    - `git status --short --branch`
    - `git rev-parse HEAD`
    - `docker --version`
    - `docker info`
    - `wsl --status` (si aplica)
    - `rustc --version` y `cargo --version`
-3. Confirmar que Docker Desktop está activo. Si se usará WSL2, registrar la
-   distribución y la versión.
-4. Instalar las herramientas de desarrollo necesarias desde fuentes oficiales.
-   Registrar nombre, versión, origen y hash cuando esté disponible. No descargar
-   ni ejecutar binarios de las aplicaciones de referencia como parte de esta preparación.
-5. Para alto riesgo, registrar el nombre de la VM, el snapshot y el disco virtual
-   de prueba antes de continuar.
+4. Confirmar que Docker Desktop está activo. Si se usará WSL2, registrar la
+   distribución y la versión. No interpretar Docker Desktop como acceso seguro a
+   discos físicos del host.
+5. Instalar las herramientas de desarrollo necesarias desde fuentes oficiales.
+   Verificar el editor y, cuando estén disponibles, la firma o el hash publicado;
+   si no se puede verificar la procedencia, no instalar. Registrar nombre, versión,
+   origen y hash. No descargar ni ejecutar binarios de las aplicaciones de referencia
+   como parte de esta preparación.
+6. Para una futura prueba de alto riesgo, registrar el nombre de la VM, el snapshot,
+   el disco virtual dedicado y las medidas de aislamiento antes de continuar.
 
 ## 3. Pruebas automatizadas seguras
 
-Ejecutar desde la raíz del repositorio:
+Ejecutar desde la raíz del repositorio, en PowerShell en Windows o Bash en Linux:
 
 ```bash
 cargo test
@@ -52,7 +62,9 @@ node --check src/gui/app.js
 ```
 
 Si Node.js no está instalado, instalarlo desde una fuente oficial durante la
-preparación o omitir la comprobación y registrarla como no aplicada.
+preparación o omitir la comprobación y registrarla como `PENDING`. Registrar para
+cada comando su código de salida y sus logs; una comprobación no ejecutada no es
+un `PASS`.
 
 ## 4. Prueba de la GUI y APIs locales
 
@@ -65,44 +77,60 @@ cargo run -- gui --host 127.0.0.1 --port 8080
 Abrir `http://127.0.0.1:8080` en el navegador de la PC. Las peticiones del frontend
 son relativas y no dependen de servicios externos.
 
-Comprobar estas rutas con el navegador o una herramienta HTTP disponible:
+Comprobar estas URLs completas con el navegador o una herramienta HTTP disponible:
 
 ```text
-GET /api/health
-GET /api/report?checks=all
-GET /api/modules
-GET /api/storage/usage?path=.&max_entries=100
-GET /api/jobs/plan?module=partitions&operation=resize&target=/dev/test
+GET http://127.0.0.1:8080/api/health
+GET http://127.0.0.1:8080/api/report?checks=all
+GET http://127.0.0.1:8080/api/modules
+GET http://127.0.0.1:8080/api/storage/usage?path=.&max_entries=100
+GET http://127.0.0.1:8080/api/jobs/plan?module=partitions&operation=resize&target=TEST_ONLY_NOT_A_DEVICE
 ```
 
 Resultados esperados:
 
-- `/api/health` devuelve `status: ok`.
-- `/api/report` devuelve secciones y checks JSON.
-- `/api/modules` devuelve el catálogo de módulos.
-- `/api/storage/usage` devuelve un árbol de solo lectura.
-- `/api/jobs/plan` devuelve `execution: plan_only`; nunca ejecuta la operación.
+- `/api/health`: HTTP 200 y `status: ok`.
+- `/api/report`: HTTP 200 y JSON con `sections` y `checks`. Revisar también
+  `errors`; HTTP 200 no significa que todos los checks hayan pasado.
+- `/api/modules`: HTTP 200, 12 módulos y 16 referencias, con `id`, `risk`,
+  `status` y `references`.
+- `/api/storage/usage`: HTTP 200 y un árbol de solo lectura con `root`,
+  `truncated` y `errors`. No modificar ni crear archivos durante la prueba.
+- `/api/jobs/plan`: HTTP 200 y `execution: plan_only`; para `partitions`,
+  `requires_confirmation` debe ser `true`. `TEST_ONLY_NOT_A_DEVICE` es solo una
+  etiqueta y no debe sustituirse por un dispositivo real.
 
-## 5. Pruebas de alto riesgo
+## 5. Estado de módulos y pruebas de alto riesgo
 
-Primero ejecutar solamente los planes y la simulación previa. No hay endpoint de
-ejecución destructiva en esta versión. Los módulos marcados `planned` solo exponen
-el catálogo y el plan; sus adaptadores de inventario, escaneo o control todavía
-requieren implementación y validación.
+En esta versión no hay ruta de ejecución destructiva ni simulación técnica.
+La IA local debe limitarse a generar y revisar planes. **Las pruebas externas de
+alto riesgo están `PENDING` hasta que exista un adaptador validado y se reciba una
+autorización separada.**
 
-| Módulo | Prueba segura permitida | Evidencia |
+| Capacidad y referencias | Qué existe ahora | Prueba externa |
 |---|---|---|
-| Particiones | Generar un plan de redimensionado sobre un destino de prueba. | Captura del plan y registro de que no hubo escrituras. |
-| Rufus / Ventoy | Generar planes para un USB de laboratorio, sin conectarlo al host. | Captura del plan y registro del dispositivo de laboratorio. |
-| Drivers | Inventario y plan de reversión; no instalar ni actualizar. | Captura del inventario y del plan. |
-| Recuva | Escaneo de una imagen de prueba; no recuperar sobre la fuente. | Captura del escaneo y registro del destino alternativo. |
-| HDD Regenerator | SMART y escaneo de solo lectura; no regenerar sectores. | Captura del reporte SMART y registro de solo lectura. |
+| `partitions` — MiniTool Partition Wizard | Generación de plan | `PENDING`: operaciones reales de particionado |
+| `boot_media` — Rufus y Ventoy | Generación de plan | `PENDING`: creación de USB; prohibida sobre el host |
+| `drivers` — Driver Manager y Driver Booster | Catálogo y plan | `PENDING`: inventario, respaldo y reversión |
+| `file_recovery` — Recuva | Catálogo y plan | `PENDING`: escaneo y restauración |
+| `disk_health` — Hard Disk Sentinel y HDD Regenerator | Catálogo y plan; adaptador SMART pendiente | `PENDING`: SMART y escaneo; regeneración prohibida |
 
-Cualquier prueba destructiva real requiere una autorización separada del usuario,
-una VM desechable con snapshot y un disco virtual exclusivamente para pruebas.
-No usar el disco del sistema, una USB personal ni datos de producción.
+El resto de módulos marcados `planned` también queda pendiente de implementación
+y validación. No inventar rutas, scripts ni adaptadores para completar la tabla.
 
-## 6. Capturas de pantalla
+Antes de habilitar cualquier operación destructiva futura, la IA debe detener el
+flujo y exigir una autorización explícita que include:
+
+- Confirmación del usuario inmediatamente antes de la operación.
+- Identificación del dispositivo: nombre, modelo, serie o tamaño, cuando exista.
+- Bloqueo del disco del sistema y del disco de arranque.
+- Verificación del snapshot y de su capacidad de restauración.
+- Separación estricta entre origen y destino.
+- Procedimiento de cancelación, rollback y recuperación ante fallo.
+- Aislamiento de la VM: sin dispositivos físicos del host, carpetas compartidas
+  ni redes no controladas.
+
+## 6. Capturas y evidencia
 
 Guardar las capturas en `capturas/` con nombres descriptivos y numerados, por ejemplo:
 
@@ -124,8 +152,10 @@ Capturar como mínimo:
 - Plan de riesgo generado.
 - Resultado de las pruebas y cualquier error.
 
+Vincular cada evidencia con su prueba, fecha, comando y resultado en el registro.
 No incluir contraseñas, tokens, rutas con datos personales ni información sensible
-en las capturas o en los resultados.
+en capturas, JSON, logs, comandos o resultados. Los artefactos locales pueden ser
+ignorados por Git; revisar `.gitignore` y la privacidad antes de versionarlos.
 
 ## 7. Registro de resultados
 
@@ -136,38 +166,53 @@ resultados anteriores:
 ## Resultado local — AAAA-MM-DD HH:MM (zona horaria)
 
 - Ejecutor / fecha:
-- Entorno y commit:
+- Rama y commit:
+- Plataforma / entorno:
 - Docker Desktop / WSL2:
-- VM, snapshot y disco de prueba:
-- Comandos ejecutados:
+- VM / snapshot / disco virtual:
+- Autorización y confirmación:
+- Herramientas (nombre, versión, origen y hash):
+- Pruebas (ID, comando, código de salida, esperado/obtenido):
 - Pruebas superadas:
 - Pruebas fallidas o pendientes:
-- Capturas generadas:
-- Incidencias y logs:
+- Capturas y enlaces:
+- Logs (rutas redactadas):
+- Snapshot / rollback:
+- Incidencias:
 - Próximos pasos:
 ```
 
 Actualizar el estado de cada prueba como `PASS`, `PASS con advertencias`, `FAIL` o
-`PENDING`. Si una prueba de alto riesgo falla, detenerla, conservar los logs y
-notificar al usuario antes de continuar.
+`PENDING`. Una prueba no ejecutada es `PENDING`, nunca `PASS`. Si una prueba de
+alto riesgo falla, detenerla, conservar los logs redactados y notificar al usuario
+antes de continuar.
 
 ## 8. Definición de terminado
 
-- Todas las pruebas aplicadas están registradas con su resultado.
-- Las capturas correspondientes están en `capturas/` y enlazadas en este documento.
-- Las instalaciones y versiones utilizadas están documentadas.
-- No queda ninguna operación destructiva pendiente sin autorización.
+- Todas las pruebas aplicadas están registradas con comando, código de salida y
+  resultado.
+- No queda ningún `FAIL` sin resolver; las pruebas `PENDING` están justificadas y
+  no se presentan como superadas.
+- Las capturas correspondientes están en `capturas/`, enlazadas en este documento
+  y revisadas para proteger datos sensibles.
+- Las instalaciones, versiones, fuentes y hashes están documentados.
+- No se ejecutó ninguna operación destructiva sin autorización explícita; las
+  operaciones futuras permanecen bloqueadas hasta cumplir todas las protecciones.
 - El workspace está limpio o sus cambios están explicados en el registro.
+- Los resultados se anexan como bloques nuevos y no se sobrescriben registros previos.
 
 ## 9. Estado y resultados
 
 - **Validación en el entorno de desarrollo (2026-12-27):** `cargo test` superó 27
   pruebas; Clippy con `-D warnings`, build release, `node --check` y las pruebas
   HTTP locales de salud, módulos, informe, análisis y planes fueron superados.
-- **Pruebas en la PC con Docker Desktop:** PENDIENTE. No se ejecutaron en Windows,
+- **Pruebas en la PC con Docker Desktop:** `PENDING`. No se ejecutaron en Windows,
   WSL2, Docker Desktop ni sobre dispositivos físicos.
-- **Capturas de la PC:** PENDIENTE. La carpeta `capturas/` está preparada para los
+- **Capturas de la PC:** `PENDING`. La carpeta `capturas/` está preparada para los
   registros de la IA local; no se generaron capturas ficticias.
+
+> Registro histórico conservado de `main`; sus afirmaciones deben verificarse
+> antes de utilizarlo como evidencia.
 
 ### Resultado local — 2026-12-28 00:00 (zona horaria)
 
@@ -223,4 +268,5 @@ notificar al usuario antes de continuar.
   - Validar las capturas desde la GUI
   - Continuar con Docker Desktop / WSL2 en entorno autorizado
 
-Completar el estado anterior y anexar los resultados después de cada sesión de pruebas.
+Las sesiones posteriores deben anexar un bloque nuevo con fecha y no sobrescribir
+los resultados anteriores.
