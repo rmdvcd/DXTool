@@ -3,3 +3,8 @@
 *.profraw
 /diagnostics*.json
 /diagnostics*.txt
+/capturas/*.png
+/capturas/*.jpg
+/capturas/*.jpeg
+/capturas/*.webp
+/capturas/*.pdf

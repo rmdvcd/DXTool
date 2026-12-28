@@ -239,9 +239,25 @@ impl Options {
     }
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ServeOptions {
+    pub host: String,
+    pub port: u16,
+}
+
+impl Default for ServeOptions {
+    fn default() -> Self {
+        Self {
+            host: "127.0.0.1".to_string(),
+            port: 8080,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub enum Action {
     Run(Options),
+    Serve(ServeOptions),
     Help,
     Version,
     ListSections,
@@ -265,6 +281,10 @@ Opciones:
   -h, --help                Muestra esta ayuda
       --version             Muestra la versión
 
+GUI:
+  dxdiag gui [--host <dirección>] [--port <puerto>]
+  Puerto predeterminado: 8080. Host predeterminado: 127.0.0.1.
+
 Configuración:
   El archivo puede usar claves sueltas o una sección [diagnostic]:
     format = json
@@ -282,6 +302,12 @@ Códigos de salida: 0 = informe generado; 1 = problema en modo strict;
 "#;
 
 pub fn parse_args(args: &[String]) -> Result<Action, String> {
+    if matches!(
+        args.first().map(String::as_str),
+        Some("gui") | Some("serve")
+    ) {
+        return parse_serve_args(&args[1..]);
+    }
     if args.iter().any(|argument| argument == "--help" || argument == "-h") {
         return Ok(Action::Help);
     }
@@ -356,6 +382,52 @@ pub fn parse_args(args: &[String]) -> Result<Action, String> {
         }
     }
     Ok(Action::Run(options))
+}
+
+fn parse_serve_args(args: &[String]) -> Result<Action, String> {
+    let mut options = ServeOptions::default();
+    let mut index = 0;
+    while index < args.len() {
+        let argument = args[index].as_str();
+        match argument {
+            "--help" | "-h" => return Ok(Action::Help),
+            "--version" => return Ok(Action::Version),
+            "--host" => {
+                let value = required_value(args, index, argument)?;
+                options.host = validate_host(value)?;
+                index += 2;
+            }
+            "--port" => {
+                let value = required_value(args, index, argument)?;
+                options.port = parse_port(value)?;
+                index += 2;
+            }
+            _ if argument.starts_with("--host=") => {
+                options.host = validate_host(&argument["--host=".len()..])?;
+                index += 1;
+            }
+            _ if argument.starts_with("--port=") => {
+                options.port = parse_port(&argument["--port=".len()..])?;
+                index += 1;
+            }
+            _ => return Err(format!("unknown GUI option '{argument}'")),
+        }
+    }
+    Ok(Action::Serve(options))
+}
+
+fn validate_host(value: &str) -> Result<String, String> {
+    let host = value.trim();
+    if host.is_empty() || host.contains(' ') || host.contains('\t') {
+        return Err("host cannot be empty or contain whitespace".to_string());
+    }
+    Ok(host.to_string())
+}
+
+fn parse_port(value: &str) -> Result<u16, String> {
+    value
+        .parse::<u16>()
+        .map_err(|_| format!("invalid port '{value}'; expected a number from 0 to 65535"))
 }
 
 fn find_config(args: &[String]) -> Result<Option<PathBuf>, String> {
@@ -481,6 +553,27 @@ mod tests {
             }
             _ => panic!("expected run action"),
         }
+    }
+
+    #[test]
+    fn gui_command_parses_host_and_port() {
+        let action = parse_args(&args(&[
+            "gui",
+            "--host",
+            "0.0.0.0",
+            "--port",
+            "9090",
+        ]))
+        .unwrap();
+        match action {
+            Action::Serve(options) => {
+                assert_eq!(options.host, "0.0.0.0");
+                assert_eq!(options.port, 9090);
+            }
+            _ => panic!("expected serve action"),
+        }
+        assert!(parse_args(&args(&["gui", "--port", "70000"])).is_err());
+        assert!(parse_args(&args(&["gui", "--host", ""])).is_err());
     }
 
     #[test]

@@ -2,7 +2,7 @@
 
 `dxdiag` es un diagnóstico local de sistema escrito en Rust para **Linux y Windows**.
 Recopila inventario y señales básicas de salud sin crates Rust externos, genera
-informes legibles o JSON y permite seleccionar las secciones que se necesitan.
+informes legibles o JSON y ofrece una GUI local además del CLI.
 
 > El proyecto parte de un repositorio inicialmente vacío. Esta versión define un MVP
 > de diagnóstico local; no es un auditor de seguridad, una herramienta de remediación
@@ -17,7 +17,11 @@ cargo build --release
 cargo test
 cargo run -- --format text
 cargo run -- --format json --output diagnostics.json
+cargo run -- gui
 ```
+
+La GUI queda disponible en `http://127.0.0.1:8080` de forma predeterminada.
+También puedes indicar otras opciones: `cargo run -- gui --host 127.0.0.1 --port 9090`.
 
 En Windows, el ejecutable generado será `target\release\dxdiag.exe`. En Linux será
 `target/release/dxdiag`.
@@ -40,6 +44,23 @@ dxdiag --config dxdiag.conf --format json
 # Listar las secciones disponibles
 dxdiag --list-sections
 ```
+
+## GUI local y APIs
+
+La GUI ofrece tres vistas: diagnóstico, análisis de espacio en disco y catálogo
+de planes. Los datos del sistema se insertan con `textContent`, no con HTML.
+Las rutas disponibles son:
+
+- `GET /api/health`: estado del servicio.
+- `GET /api/report?checks=all`: diagnóstico JSON.
+- `GET /api/modules`: catálogo de módulos y niveles de riesgo.
+- `GET /api/storage/usage?path=.&max_entries=5000`: recorrido de solo lectura con límites.
+- `GET /api/jobs/plan?module=partitions&operation=resize&target=/dev/test`: plan sin ejecución.
+
+La GUI no contiene botones de ejecución destructiva. Los planes de acciones
+controladas o destructivas requieren confirmación y deben revisarse antes de
+implementar un adaptador seguro. Las rutas HTTP por defecto escuchan en `127.0.0.1`;
+`0.0.0.0` está disponible solo si se necesita exposición deliberada en una red controlada.
 
 ## Secciones y elementos recolectados
 
@@ -135,10 +156,14 @@ revisarlos.
   funciones, elementos, diferencias, límites y recomendaciones.
 - [Esquema del informe](docs/ESQUEMA_INFORME.md): campos JSON, estados y semántica.
 - [Configuración y ejemplos](docs/CONFIGURACION.md): precedencia, errores y ejemplos.
+- [Roadmap de integración](docs/ROADMAP_INTEGRACION.md): módulos, fases, funciones replicadas y protecciones para las acciones de alto riesgo.
+- [Guía de pruebas para la IA local](AGENTE.md): preparación, límites de Docker Desktop, pruebas y registro de capturas.
+- [Capturas de prueba](capturas/README.md): ubicación de las evidencias locales.
 
 ## Validación
 
 La suite unitaria cubre analizadores de Linux y Windows, configuración, serialización JSON,
 umbrales de checks y límites de salida. La ejecución integral se verificó en Linux;
 el camino de PowerShell/CIM debe validarse además en un equipo Windows antes de usarlo
-en producción.
+en producción. Las pruebas de alto riesgo quedan reservadas para el entorno autorizado
+con Docker Desktop del usuario y deben seguir `AGENTE.md`.

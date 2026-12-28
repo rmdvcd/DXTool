@@ -1,6 +1,9 @@
+mod analyzer;
 mod cli;
 mod collector;
+mod jobs;
 mod model;
+mod server;
 
 use cli::{Action, Options, HELP};
 use std::fs;
@@ -22,6 +25,13 @@ fn main() {
             print_sections();
             0
         }
+        Ok(Action::Serve(options)) => match server::run(options) {
+            Ok(()) => 0,
+            Err(error) => {
+                eprintln!("error: {error}");
+                2
+            }
+        },
         Ok(Action::Run(options)) => run(options),
         Err(error) => {
             eprintln!("error: {error}\n\n{HELP}");
