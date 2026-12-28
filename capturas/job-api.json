@@ -1,0 +1,1 @@
+{"module":"partitions","operation":"resize","target":"/dev/test","risk":"destructive","requires_confirmation":true,"execution":"plan_only","message":"Adaptador de ejecución pendiente; no se modificó el sistema."}
