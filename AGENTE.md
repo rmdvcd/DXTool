@@ -133,7 +133,7 @@ El resto de módulos marcados `planned` también queda pendiente de implementaci
 y validación. No inventar rutas, scripts ni adaptadores para completar la tabla.
 
 Antes de habilitar cualquier operación destructiva futura, la IA debe detener el
-flujo y exigir una autorización explícita que include:
+flujo y exigir una autorización explícita que incluya:
 
 - Confirmación del usuario inmediatamente antes de la operación.
 - Identificación del dispositivo: nombre, modelo, serie o tamaño, cuando exista.
@@ -217,7 +217,7 @@ antes de continuar.
 
 ## 9. Estado y resultados
 
-- **Validación en el entorno de desarrollo (2026-12-27):** `cargo test` superó 27
+- **Validación en el entorno de desarrollo (2026-12-27):** `cargo test` superó 26
   pruebas; Clippy con `-D warnings`, build release, `node --check` y las pruebas
   HTTP locales de salud, módulos, informe, análisis y planes fueron superados.
 - **Pruebas en la PC con Docker Desktop:** `PENDING`. No se ejecutaron en Windows,

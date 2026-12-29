@@ -47,8 +47,8 @@ dxdiag --list-sections
 
 ## GUI local y APIs
 
-La GUI ofrece tres vistas: diagnóstico, análisis de espacio en disco y catálogo
-de planes. Los datos del sistema se insertan con `textContent`, no con HTML.
+La GUI tiene cinco vistas: diagnóstico, análisis de disco, procesos, catálogo de
+módulos y planes de riesgo. Los datos del sistema se insertan con `textContent`, no con HTML.
 Las rutas disponibles son:
 
 - `GET /api/health`: estado del servicio.
@@ -162,8 +162,9 @@ revisarlos.
 
 ## Validación
 
-La suite unitaria cubre analizadores de Linux y Windows, configuración, serialización JSON,
-umbrales de checks y límites de salida. La ejecución integral se verificó en Linux;
-el camino de PowerShell/CIM debe validarse además en un equipo Windows antes de usarlo
-en producción. Las pruebas de alto riesgo quedan reservadas para el entorno autorizado
-con Docker Desktop del usuario y deben seguir `AGENTE.md`.
+La suite unitaria (26 pruebas) cubre analizadores de Linux y Windows, configuración,
+serialización JSON, umbrales de checks y límites de salida. La ejecución integral se
+verificó en Linux y en Windows (Git Bash), según el registro de `AGENTE.md`; conviene
+repetir la validación de PowerShell/CIM en otros equipos Windows antes de usarlo en
+producción. Las pruebas de alto riesgo y las de Docker Desktop/WSL2 quedan pendientes
+y deben seguir `AGENTE.md`.

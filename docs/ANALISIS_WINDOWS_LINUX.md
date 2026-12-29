@@ -49,7 +49,7 @@ auditoría de seguridad, logs de eventos ni remediación automática.
 | Memoria libre | `MemFree` | Se reutiliza el valor disponible | El significado puede diferir entre sistemas |
 | Almacenamiento | `df -T -P -k`; alternativa `df -P -k` | CIM `Win32_LogicalDisk`, DriveType 3 | Linux clasifica `fixed`, `pseudo` y `network`; Windows solo fixed |
 | Red | `ip -o addr show` y `ip -o link show`; alternativa `hostname -I` | CIM `Win32_NetworkAdapterConfiguration` con IPEnabled | Solo red local; la alternativa no obtiene nombre de interfaz ni MAC |
-| Proceses | Directorios numéricos de `/proc` y archivo `comm` | `Get-Process`, ordenados por PID | Se guardan PID y nombre, no argumentos |
+| Procesos | Directorios numéricos de `/proc` y archivo `comm` | `Get-Process`, ordenados por PID | Se guardan PID y nombre, no argumentos |
 | Entorno | Lista blanca de variables del proceso | La misma lista blanca | No se vuelca todo el entorno |
 | Dependencias | Utilidades del sistema y `/proc` | PowerShell/CIM o PowerShell 7 | Deben validarse en cada entorno |
 | Permisos | Lectura de `/proc` y ejecución de utilidades | CIM/WMI; algunos datos pueden requerir administrador | No se eleva automáticamente |
@@ -132,7 +132,7 @@ auditoría de seguridad, logs de eventos ni remediación automática.
 | Secretos en el entorno | Lista blanca de variables | Rutas, IP y nombres todavía son sensibles |
 | Datos no comparables | Campos normalizados y esquema común | La semántica del SO difiere |
 | Errores de permisos | Errores `collector.*` y secciones parciales | No se intentan elevar privilegios |
-| Windows sin ejecución real en este entorno | Analizadores probados con muestras | Falta validación en un equipo Windows |
+| Validación en un solo equipo Windows | Analizadores probados con muestras y ejecución CLI registrada en `AGENTE.md` | Falta probar otras versiones de Windows y PowerShell |
 
 ## 8. Recomendación por fases
 
@@ -144,10 +144,12 @@ auditoría de seguridad, logs de eventos ni remediación automática.
 
 ## 9. Validación y valoración final
 
-- La compilación, las pruebas y la ejecución integral se verificaron en Linux.
-- Los analizadores de Windows se probaron con registros de ejemplo; el script de PowerShell
-  y el acceso CIM deben ejecutarse en Windows para validar compatibilidad real.
+- La compilación, las pruebas (26) y la ejecución integral se verificaron en Linux y en
+  Windows (Git Bash), según el registro de `AGENTE.md`.
+- Los analizadores de Windows también se probaron con registros de ejemplo. La
+  compatibilidad de PowerShell/CIM conviene repetirla en otros equipos y versiones de
+  Windows antes de producción.
 - Antes de producción se recomienda probar Windows 10/11 y distribuciones Linux con
   `iproute2`, sin `ip` y con permisos restringidos.
-- Mantener fuentes locales, datos parciales y una lista blanca de entorno es la decisión
-  más adecuada para un diagnóstico portable y seguro por defecto.
+- Las fuentes locales, los datos parciales y la lista blanca de entorno mantienen el
+  diagnóstico portable y evitan volcar secretos.

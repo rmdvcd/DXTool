@@ -1,8 +1,8 @@
 # Esquema del informe
 
 `dxdiag` usa el mismo modelo para las salidas `text` y `json`. En JSON, los valores de
-los campos de sección son cadenas de texto; los números se representaron así para
-mantener un esquema estable entre plataformas. `collected_at_unix` sí es un número.
+los campos de sección son cadenas de texto, incluidos los numéricos, para mantener un
+esquema estable entre plataformas. `collected_at_unix` sí es un número.
 
 ## Campos principales
 
