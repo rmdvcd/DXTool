@@ -5,6 +5,13 @@
 > registran en la sección 9.
 > La preparación de herramientas puede realizarla la IA local y debe registrarse.
 > **Este documento no autoriza por sí solo ninguna operación destructiva.**
+>
+> **Indicaciones vigentes — corrección pendiente (prioridad):** la versión web es
+> obsoleta. La IA local debe reemplazarla por una aplicación de escritorio nativa en
+> Rust con `iced`. `dxdiag gui` debe abrir una ventana nativa, sin servidor HTTP ni
+> navegador. Los módulos implementados deben ejecutar acciones reales; `plan_only`
+> no es la entrega final. La corrección y sus pruebas están `PENDING` hasta validarlas
+> en la PC del usuario. La sección 10 detalla el trabajo y la aceptación requerida.
 
 ## 1. Alcance y límites
 
@@ -22,8 +29,9 @@
 - En esta versión, las pruebas de alto riesgo quedan limitadas a una **VM desechable con
   snapshot y un disco virtual dedicado**. No se permite utilizar un USB físico del host
   como dispositivo de prueba.
-- Las plataformas admitidas son Windows y Linux. La GUI es la interfaz principal y el
-  CLI se conserva para automatización y pruebas.
+- Las plataformas admitidas son Windows y Linux. La interfaz principal debe ser una
+  aplicación de escritorio nativa en Rust con `iced`; el CLI se conserva para
+  automatización y pruebas.
 
 ## 2. Preparación obligada
 
@@ -68,6 +76,9 @@ un `PASS`.
 
 ## 4. Prueba de la GUI y APIs locales
 
+> **Obsoleto para la corrección vigente:** esta sección describe la versión web
+> anterior. No utilizarla como aceptación de la corrección; consultar la sección 10.
+
 Iniciar la GUI en la PC local:
 
 ```bash
@@ -101,6 +112,9 @@ Resultados esperados:
   etiqueta y no debe sustituirse por un dispositivo real.
 
 ## 5. Estado de módulos y pruebas de alto riesgo
+
+> Este estado describe la versión anterior a la corrección. La sección 10 exige un
+> ejecutor real para los módulos implementados; no basta con generar planes.
 
 En esta versión no hay ruta de ejecución destructiva ni simulación técnica.
 La IA local debe limitarse a generar y revisar planes. **Las pruebas externas de
@@ -270,3 +284,56 @@ antes de continuar.
 
 Las sesiones posteriores deben anexar un bloque nuevo con fecha y no sobrescribir
 los resultados anteriores.
+
+## 10. Corrección solicitada: escritorio nativo y módulos reales
+
+### Indicaciones vigentes
+
+- **Framework elegido:** `iced`, para una aplicación de escritorio multiplataforma
+  en Rust para Windows y Linux.
+- **Interfaz:** sustituir la versión web por una ventana nativa. `dxdiag gui` debe
+  abrir esa ventana directamente; no debe abrir un navegador, iniciar un servidor
+  HTTP ni utilizar `--host` o `--port` como opciones de una interfaz web.
+- **Módulos:** implementar un ejecutor real para las capacidades disponibles. Un
+  resultado basado únicamente en `plan_only`, texto o cadenas generadas no cuenta
+  como ejecución. Los módulos sin adaptador deben marcarse `PENDING` o devolver un
+  error explícito, nunca un éxito simulado.
+- **CLI:** conservar el CLI para automatización y pruebas, sin utilizarlo como
+  sustituto de la interfaz de escritorio.
+- **Web obsoleta:** no instalar Node.js ni mantener recursos HTML/JavaScript solo
+  para validar la versión anterior. Las comprobaciones web del historial no son la
+  aceptación de esta corrección.
+
+### Trabajo requerido en la PC
+
+1. Instalar Rust/Cargo y las dependencias necesarias desde fuentes oficiales,
+   verificando procedencia y registrando versiones, origen y hash cuando estén
+   disponibles.
+2. Ejecutar `cargo test`, `cargo clippy --all-targets -- -D warnings` y
+   `cargo build --release`; registrar códigos de salida y logs.
+3. Ejecutar `cargo run -- gui` y comprobar que se abre una ventana nativa de
+   `iced`, sin navegador ni servidor HTTP.
+4. Ejecutar cada módulo disponible y registrar su resultado real, incluidos los
+   errores. Probar el análisis de disco en modo read-only y no modificar archivos.
+5. No ejecutar operaciones destructivas sin la autorización separada y las
+   protecciones de la sección 5. No inventar adaptadores para módulos `planned`.
+6. Guardar capturas de la ventana nativa y de los resultados de módulos en
+   `capturas/`, redactando datos sensibles, y anexar un bloque nuevo en la sección 7.
+
+### Criterios de aceptación
+
+- La aplicación se compila y se ejecuta en Windows y Linux o sus pruebas quedan
+  explícitamente justificadas como `PENDING`.
+- `dxdiag gui` abre una ventana nativa, no una página web.
+- Los módulos implementados ejecutan acciones reales y sus resultados están
+  documentados; no solo generan cadenas o planes.
+- Las pruebas de alto riesgo permanecen bloqueadas hasta cumplir todas las
+  protecciones y recibir autorización explícita.
+- Las capturas, logs y resultados están registrados sin información sensible.
+
+### Estado de esta indicación
+
+- Reescritura a escritorio: `PENDING`.
+- Validación en la PC: `PENDING`.
+- El entorno de desarrollo no tenía Rust/Cargo disponible para compilar la
+  reescritura; no se debe registrar como implementada o validada.
