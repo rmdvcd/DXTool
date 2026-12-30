@@ -335,5 +335,22 @@ los resultados anteriores.
 
 - Reescritura a escritorio: `PENDING`.
 - Validación en la PC: `PENDING`.
-- El entorno de desarrollo no tenía Rust/Cargo disponible para compilar la
-  reescritura; no se debe registrar como implementada o validada.
+- La toolchain temporal se usó solamente para validar el núcleo Rust, no para
+  compilar `iced`.
+
+### Resultado local — 2026-12-27 (UTC)
+
+- Rama / base: `arena/aa90d81e-dxtool`, sobre
+  `d34f36537a1e28f9ac423fe3cc3ff707c3e2ca42`.
+- Plataforma: Linux en el sandbox; Windows y PC quedan pendientes.
+- Comandos: `cargo test` con 36 pruebas superadas, Clippy con `-D warnings` y
+  `cargo build --release`, todos superados.
+- Módulos ejecutados para verificación: `hardware`, `processes`, `disk_health`
+  (solo inventario lógico) y `storage_analysis`.
+- Controles verificados: confirmación para `benchmark`, `dry-run`, lectura
+  limitada a archivos regulares y auditoría JSON Lines.
+- PowerShell: construcción de argumentos y candidatos probados con pruebas
+  unitarias; ejecución real en Windows todavía pendiente.
+- Capturas nuevas: ninguna; no se generaron evidencias ficticias.
+- Pendientes: GUI nativa `iced`, adaptadores de alto riesgo, validación real de
+  PowerShell/CIM en Windows y pruebas de Docker Desktop/WSL2 en la PC.

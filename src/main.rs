@@ -1,8 +1,10 @@
 mod analyzer;
 mod cli;
 mod collector;
+mod executor;
 mod jobs;
 mod model;
+mod powershell;
 mod server;
 
 use cli::{Action, Options, HELP};
@@ -32,6 +34,46 @@ fn main() {
                 2
             }
         },
+        Ok(Action::Execute(options)) => {
+            let result = if options.confirmed || options.dry_run {
+                executor::execute_module_with_options(
+                    &options.module,
+                    &options.operation,
+                    &options.target,
+                    options.confirmed,
+                    options.dry_run,
+                )
+            } else {
+                executor::execute_module(&options.module, &options.operation, &options.target)
+            };
+            let audit_error = options.audit.as_deref().and_then(|path| {
+                executor::append_audit(
+                    Path::new(path),
+                    &options.module,
+                    &options.operation,
+                    &options.target,
+                    &result,
+                )
+                .err()
+            });
+            match (result, audit_error) {
+                (Ok(outcome), None) => {
+                    println!("{}", outcome.to_json());
+                    0
+                }
+                (Err(error), audit_error) => {
+                    eprintln!("error: {error}");
+                    if let Some(audit_error) = audit_error {
+                        eprintln!("error: {audit_error}");
+                    }
+                    2
+                }
+                (Ok(_), Some(error)) => {
+                    eprintln!("error: {error}");
+                    2
+                }
+            }
+        }
         Ok(Action::Run(options)) => run(options),
         Err(error) => {
             eprintln!("error: {error}\n\n{HELP}");

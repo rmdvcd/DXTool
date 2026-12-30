@@ -254,10 +254,21 @@ impl Default for ServeOptions {
     }
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ExecuteOptions {
+    pub module: String,
+    pub operation: String,
+    pub target: String,
+    pub confirmed: bool,
+    pub dry_run: bool,
+    pub audit: Option<String>,
+}
+
 #[derive(Clone, Debug)]
 pub enum Action {
     Run(Options),
     Serve(ServeOptions),
+    Execute(ExecuteOptions),
     Help,
     Version,
     ListSections,
@@ -285,6 +296,11 @@ GUI:
   dxdiag gui [--host <dirección>] [--port <puerto>]
   Puerto predeterminado: 8080. Host predeterminado: 127.0.0.1.
 
+Módulos:
+  dxdiag module run <módulo> [--operation <operación>] [--target <ruta>]
+                            [--confirm] [--dry-run] [--audit <ruta>]
+  Ejecuta los adaptadores implementados; los demás devuelven error.
+
 Configuración:
   El archivo puede usar claves sueltas o una sección [diagnostic]:
     format = json
@@ -302,6 +318,9 @@ Códigos de salida: 0 = informe generado; 1 = problema en modo strict;
 "#;
 
 pub fn parse_args(args: &[String]) -> Result<Action, String> {
+    if args.first().map(String::as_str) == Some("module") {
+        return parse_execute_args(&args[1..]);
+    }
     if matches!(
         args.first().map(String::as_str),
         Some("gui") | Some("serve")
@@ -414,6 +433,99 @@ fn parse_serve_args(args: &[String]) -> Result<Action, String> {
         }
     }
     Ok(Action::Serve(options))
+}
+
+fn parse_execute_args(args: &[String]) -> Result<Action, String> {
+    if args.first().map(String::as_str) != Some("run") {
+        return Err("expected 'module run'".to_string());
+    }
+    let mut module = None;
+    let mut operation = "scan".to_string();
+    let mut target = ".".to_string();
+    let mut confirmed = false;
+    let mut dry_run = false;
+    let mut audit = None;
+    let mut index = 1;
+    while index < args.len() {
+        let argument = args[index].as_str();
+        match argument {
+            "--module" | "-m" => {
+                let value = required_value(args, index, argument)?;
+                module = Some(value.to_string());
+                index += 2;
+            }
+            "--operation" | "-o" => {
+                operation = required_value(args, index, argument)?.to_string();
+                index += 2;
+            }
+            "--target" | "-t" => {
+                target = required_value(args, index, argument)?.to_string();
+                index += 2;
+            }
+            "--confirm" => {
+                confirmed = true;
+                index += 1;
+            }
+            "--dry-run" => {
+                dry_run = true;
+                index += 1;
+            }
+            "--audit" | "-a" => {
+                let value = required_value(args, index, argument)?;
+                audit = Some(value.to_string());
+                index += 2;
+            }
+            _ if argument.starts_with("--module=") => {
+                let value = &argument["--module=".len()..];
+                if value.is_empty() {
+                    return Err("--module requires a module id".to_string());
+                }
+                module = Some(value.to_string());
+                index += 1;
+            }
+            _ if argument.starts_with("--operation=") => {
+                let value = &argument["--operation=".len()..];
+                if value.is_empty() {
+                    return Err("--operation requires a value".to_string());
+                }
+                operation = value.to_string();
+                index += 1;
+            }
+            _ if argument.starts_with("--target=") => {
+                let value = &argument["--target=".len()..];
+                if value.is_empty() {
+                    return Err("--target requires a path".to_string());
+                }
+                target = value.to_string();
+                index += 1;
+            }
+            _ if argument.starts_with("--audit=") => {
+                let value = &argument["--audit=".len()..];
+                if value.is_empty() {
+                    return Err("--audit requires a path".to_string());
+                }
+                audit = Some(value.to_string());
+                index += 1;
+            }
+            _ if !argument.starts_with('-') && module.is_none() => {
+                module = Some(argument.to_string());
+                index += 1;
+            }
+            _ => return Err(format!("unknown module run option '{argument}'")),
+        }
+    }
+    let module = module.ok_or_else(|| "module run requires a module id".to_string())?;
+    if module.trim().is_empty() {
+        return Err("module id cannot be empty".to_string());
+    }
+    Ok(Action::Execute(ExecuteOptions {
+        module,
+        operation,
+        target,
+        confirmed,
+        dry_run,
+        audit,
+    }))
 }
 
 fn validate_host(value: &str) -> Result<String, String> {
@@ -574,6 +686,37 @@ mod tests {
         }
         assert!(parse_args(&args(&["gui", "--port", "70000"])).is_err());
         assert!(parse_args(&args(&["gui", "--host", ""])).is_err());
+    }
+
+    #[test]
+    fn module_command_parses_execution_options() {
+        let action = parse_args(&args(&[
+            "module",
+            "run",
+            "storage_analysis",
+            "--operation",
+            "analyze",
+            "--target",
+            "/tmp",
+            "--confirm",
+            "--dry-run",
+            "--audit",
+            "/tmp/audit.jsonl",
+        ]))
+        .unwrap();
+        match action {
+            Action::Execute(options) => {
+                assert_eq!(options.module, "storage_analysis");
+                assert_eq!(options.operation, "analyze");
+                assert_eq!(options.target, "/tmp");
+                assert!(options.confirmed);
+                assert!(options.dry_run);
+                assert_eq!(options.audit.as_deref(), Some("/tmp/audit.jsonl"));
+            }
+            _ => panic!("expected execute action"),
+        }
+        assert!(parse_args(&args(&["module", "run"])).is_err());
+        assert!(parse_args(&args(&["module", "run", "hardware", "--operation"])).is_err());
     }
 
     #[test]
