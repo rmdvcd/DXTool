@@ -2,7 +2,8 @@
 
 `dxdiag` es un diagnóstico local de sistema escrito en Rust para **Linux y Windows**.
 Recopila inventario y señales básicas de salud sin crates Rust externos, genera
-informes legibles o JSON y ofrece una GUI local además del CLI.
+informes legibles o JSON y ofrece una GUI web legacy además del CLI. La interfaz
+de escritorio nativa con `iced` está pendiente de implementación.
 
 > El proyecto parte de un repositorio inicialmente vacío. Esta versión define un MVP
 > de diagnóstico local; no es un auditor de seguridad, una herramienta de remediación
@@ -61,6 +62,34 @@ La GUI no contiene botones de ejecución destructiva. Los planes de acciones
 controladas o destructivas requieren confirmación y deben revisarse antes de
 implementar un adaptador seguro. Las rutas HTTP por defecto escuchan en `127.0.0.1`;
 `0.0.0.0` está disponible solo si se necesita exposición deliberada en una red controlada.
+
+## Ejecución de módulos
+
+El CLI permite ejecutar los adaptadores implementados sin confundirlos con planes:
+
+```bash
+# Análisis read-only de una carpeta
+dxdiag module run storage_analysis --operation analyze --target .
+
+# Inventario de hardware y procesos
+dxdiag module run hardware --operation inventory --target .
+dxdiag module run processes --operation list --target .
+
+# Benchmark limitado de lectura de un archivo regular; requiere confirmación
+dxdiag module run benchmark --operation read --target ./archivo.bin --confirm
+
+# Simulación sin ejecutar comandos del módulo
+dxdiag module run storage_analysis --operation analyze --target . --dry-run
+
+# Registrar la ejecución en un archivo JSON Lines
+dxdiag module run storage_analysis --operation analyze --target . --audit ./audit.jsonl
+```
+
+`disk_health` muestra actualmente solo inventario lógico de discos; SMART está
+pendiente. El benchmark de lectura acepta archivos regulares, rechaza enlaces,
+directorios y dispositivos de bloque, y limita la lectura a 16 MiB. La escritura
+de disco, particionado, creación de USB, drivers, recuperación y escaneo con
+motores externos permanecen bloqueados hasta implementar adaptadores validados.
 
 ## Secciones y elementos recolectados
 
@@ -168,3 +197,17 @@ verificó en Linux y en Windows (Git Bash), según el registro de `AGENTE.md`; c
 repetir la validación de PowerShell/CIM en otros equipos Windows antes de usarlo en
 producción. Las pruebas de alto riesgo y las de Docker Desktop/WSL2 quedan pendientes
 y deben seguir `AGENTE.md`.
+
+### Validación de la iteración actual
+
+En Linux, con la toolchain temporal disponible, se verificó:
+
+- `cargo test`: **36 pruebas pasadas**.
+- `cargo clippy --all-targets -- -D warnings`: correcto.
+- `cargo build --release`: correcto.
+- Ejecuciones reales de `hardware`, `processes`, `disk_health` y `storage_analysis`.
+- Benchmark limitado con confirmación, `dry-run` y auditoría JSON Lines.
+- Bloqueo de adaptadores destructivos sin ejecución.
+
+La GUI nativa `iced`, los adaptadores de alto riesgo y la validación real de
+PowerShell/CIM, Docker Desktop/WSL2 y capturas en la PC permanecen pendientes.

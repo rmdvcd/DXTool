@@ -2,6 +2,7 @@ use super::{
     clean_text, command_output, network_section, processes_section, storage_section, Collected,
     DiskEntry, NetworkEntry, ProcessEntry,
 };
+use crate::powershell::{candidate_programs, command_args};
 use std::collections::BTreeMap;
 
 const RECORD_SEPARATOR: char = '\u{1f}';
@@ -213,18 +214,16 @@ pub fn processes() -> Collected {
 }
 
 fn powershell(script: &str) -> Result<String, String> {
-    let primary = if cfg!(target_os = "windows") {
-        "powershell.exe"
-    } else {
-        "powershell"
-    };
-    let fallback = if primary == "pwsh" { "powershell.exe" } else { "pwsh" };
-    let args = ["-NoProfile", "-NonInteractive", "-Command", script];
-    match command_output(primary, &args) {
-        Ok(output) => Ok(output),
-        Err(primary_error) => command_output(fallback, &args)
-            .map_err(|fallback_error| format!("{primary_error}; {fallback_error}")),
+    let candidates = candidate_programs(cfg!(target_os = "windows"));
+    let args = command_args(script);
+    let mut errors = Vec::new();
+    for &program in candidates {
+        match command_output(program, &args) {
+            Ok(output) => return Ok(output),
+            Err(error) => errors.push(error),
+        }
     }
+    Err(errors.join("; "))
 }
 
 /// Parse the unit-separator record protocol emitted by the PowerShell scripts.

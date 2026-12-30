@@ -58,9 +58,9 @@ pub const MODULES: &[ModuleInfo] = &[
     ModuleInfo {
         id: "benchmark",
         name: "Benchmark de disco",
-        description: "Medición de lectura y escritura con protección del dispositivo.",
+        description: "Lectura limitada de archivos; la escritura en disco permanece bloqueada.",
         risk: Risk::Controlled,
-        status: "planned",
+        status: "partial",
     },
     ModuleInfo {
         id: "partitions",
